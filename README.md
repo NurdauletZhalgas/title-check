@@ -10,6 +10,8 @@ Task    ── writes report ────────► Firestore ── live u
 ```
 
 - The result is produced only after the webhook, never because the browser came back from payment.
+- A failed check can be run again without a second payment.
+- Each report shows the server timeline and how many repeated webhooks were ignored.
 - A repeated webhook does not create a second check: a Firestore transaction plus an idempotency key.
 - A user can read only their own checks (`firestore.rules`); only the server writes.
 - The server refuses any Stripe key that is not a test key.

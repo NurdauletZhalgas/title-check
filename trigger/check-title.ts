@@ -12,7 +12,7 @@ export const checkTitleTask = task({
   run: async ({ checkId }: { checkId: string }) => {
     const check = (await doc(checkId).get()).data() as Check | undefined;
     if (!check || check.status === "awaiting_payment" || check.status === "done") return;
-    await doc(checkId).update({ status: "running" });
+    await doc(checkId).update({ status: "running", startedAt: Date.now() });
     await doc(checkId).update({ status: "done", report: checkTitle(check.title), doneAt: Date.now() });
   },
   // Called after the last attempt failed.

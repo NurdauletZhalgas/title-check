@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import Stripe from "stripe";
-import { applyPayment, type Check } from "../lib/payment.ts";
+import { applyPayment, canRetry, type Check } from "../lib/payment.ts";
 import { checkTitle } from "../lib/rules.ts";
 
 const failed = (title: string) => checkTitle(title).findings.filter((f) => !f.ok).map((f) => f.id);
@@ -32,4 +32,12 @@ test("a forged webhook signature is rejected", () => {
   const body = JSON.stringify({ type: "checkout.session.completed" });
   const header = stripe.webhooks.generateTestHeaderString({ payload: body, secret: "whsec_wrong" });
   assert.throws(() => stripe.webhooks.constructEvent(body, header, "whsec_right"));
+});
+
+test("only the owner can rerun, and only a failed check", () => {
+  const check: Check = { uid: "me", title: "t", status: "error", createdAt: 0 };
+  assert.equal(canRetry(check, "me"), true);
+  assert.equal(canRetry(check, "someone else"), false);
+  assert.equal(canRetry({ ...check, status: "done" }, "me"), false);
+  assert.equal(canRetry({ ...check, status: "awaiting_payment" }, "me"), false);
 });

@@ -5,7 +5,7 @@ import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { useEffect, useState, type FormEvent } from "react";
 import { auth, configured, db } from "../lib/firebase-client.ts";
 import type { Check, Status } from "../lib/payment.ts";
-import { MAX_TITLE } from "../lib/rules.ts";
+import { checkTitle, MAX_TITLE } from "../lib/rules.ts";
 
 const LABEL: Record<Status, string> = {
   awaiting_payment: "Not paid",
@@ -16,6 +16,17 @@ const LABEL: Record<Status, string> = {
 };
 
 type Row = Check & { id: string };
+
+// Shown before sign-in, so a visitor sees the result without paying.
+const EXAMPLE_TITLE = "THIS CRAZY thing will amaze you!!!";
+const EXAMPLE: Row = {
+  id: "example",
+  uid: "",
+  title: EXAMPLE_TITLE,
+  status: "done",
+  createdAt: 0,
+  report: checkTitle(EXAMPLE_TITLE),
+};
 
 export default function Page() {
   const [user, setUser] = useState<User | null>(null);
@@ -73,6 +84,17 @@ export default function Page() {
     }
   }
 
+  async function retry(checkId: string) {
+    if (!user) return;
+    setError("");
+    const res = await fetch("/api/checks/retry", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${await user.getIdToken()}` },
+      body: JSON.stringify({ checkId }),
+    }).catch(() => null);
+    if (!res?.ok) setError("Could not restart the check. Try again.");
+  }
+
   // The URL only says which check to highlight. The result comes from the database,
   // and it appears only after Stripe's webhook has reached the server.
   const current = checks.find((c) => c.id === returned.check);
@@ -112,16 +134,23 @@ export default function Page() {
         </>
       )}
 
+      {!user && (
+        <>
+          <h2>Example report</h2>
+          <CheckCard check={EXAMPLE} />
+        </>
+      )}
+
       {returned.canceled && <p>Payment canceled. Nothing was charged.</p>}
       {error && <p role="alert">{error}</p>}
 
-      <div aria-live="polite">{current && <CheckCard check={current} />}</div>
+      <div aria-live="polite">{current && <CheckCard check={current} onRetry={retry} timeline />}</div>
 
       {history.length > 0 && (
         <>
           <h2>Your checks</h2>
           {history.map((c) => (
-            <CheckCard key={c.id} check={c} />
+            <CheckCard key={c.id} check={c} onRetry={retry} timeline />
           ))}
         </>
       )}
@@ -129,7 +158,8 @@ export default function Page() {
   );
 }
 
-function CheckCard({ check }: { check: Row }) {
+function CheckCard(props: { check: Row; timeline?: boolean; onRetry?: (id: string) => void }) {
+  const { check, timeline, onRetry } = props;
   return (
     <article>
       <h3>{check.title}</h3>
@@ -137,6 +167,11 @@ function CheckCard({ check }: { check: Row }) {
         {LABEL[check.status]}
         {check.report && ` · ${check.report.score} of ${check.report.total} passed`}
       </p>
+      {check.status === "error" && onRetry && (
+        <p>
+          <button onClick={() => onRetry(check.id)}>Run again (no new payment)</button>
+        </p>
+      )}
       {check.report && (
         <ul>
           {check.report.findings.map((f) => (
@@ -149,6 +184,30 @@ function CheckCard({ check }: { check: Row }) {
           ))}
         </ul>
       )}
+      {timeline && <Timeline check={check} />}
     </article>
+  );
+}
+
+// What happened on the server, with the time since the check was created.
+function Timeline({ check }: { check: Row }) {
+  const steps: [string, number | undefined][] = [
+    ["Check created, sent to Stripe", check.createdAt],
+    ["Stripe webhook confirmed payment", check.paidAt],
+    ["Background task started", check.startedAt],
+    ["Report saved", check.doneAt],
+  ];
+  return (
+    <details>
+      <summary>What happened behind the scenes</summary>
+      <ol>
+        {steps.map(([label, at]) => (
+          <li key={label} className={at ? undefined : "status"}>
+            {label}: {at ? `+${((at - check.createdAt) / 1000).toFixed(1)} s` : "not yet"}
+          </li>
+        ))}
+      </ol>
+      <p>Repeated webhooks ignored: {check.duplicateWebhooks ?? 0}</p>
+    </details>
   );
 }

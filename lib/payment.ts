@@ -8,7 +8,9 @@ export type Check = {
   title: string;
   status: Status;
   createdAt: number;
-  paidAt?: number;
+  paidAt?: number; // when the webhook arrived
+  startedAt?: number;
+  retries?: number;
   doneAt?: number;
   stripeSessionId?: string;
   duplicateWebhooks?: number;
@@ -28,4 +30,9 @@ export function applyPayment(
     update: { duplicateWebhooks: (check.duplicateWebhooks ?? 0) + 1 },
     shouldStart: check.status === "queued",
   };
+}
+
+// A failed check can be run again by its owner without paying twice.
+export function canRetry(check: Check | undefined, uid: string): check is Check {
+  return check?.uid === uid && check.status === "error";
 }

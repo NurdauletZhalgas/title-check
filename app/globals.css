@@ -13,3 +13,5 @@ article { border: 1px solid var(--line); border-radius: 8px; padding: 0 1rem; ma
 article ul { list-style: none; padding: 0; }
 .status { opacity: .7; }
 [role="alert"] { color: #dc2626; }
+details { margin-bottom: 1rem; }
+summary { cursor: pointer; }
