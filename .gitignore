@@ -1,0 +1,9 @@
+node_modules/
+.next/
+.trigger/
+.vercel
+.env*
+!.env.example
+next-env.d.ts
+*.tsbuildinfo
+_На удаление/
