@@ -1,7 +1,6 @@
-import { tasks } from "@trigger.dev/sdk";
 import { adminAuth, adminDb } from "../../../../lib/firebase-admin.ts";
 import { canRetry, type Check } from "../../../../lib/payment.ts";
-import type { checkTitleTask } from "../../../../trigger/check-title.ts";
+import { startCheck } from "../../../../lib/start-check.ts";
 
 export async function POST(req: Request) {
   const token = req.headers.get("authorization")?.replace(/^Bearer /, "");
@@ -21,17 +20,10 @@ export async function POST(req: Request) {
     tx.update(ref, { status: "queued", retries });
     return retries;
   });
+  // Same answer for "not yours" and "not failed": do not reveal other users' checks.
   if (!attempt) return Response.json({ error: "Nothing to retry." }, { status: 409 });
 
-  try {
-    await tasks.trigger<typeof checkTitleTask>(
-      "check-title",
-      { checkId },
-      { idempotencyKey: `${checkId}-retry-${attempt}` },
-    );
-  } catch {
-    await ref.update({ status: "error" });
-    return Response.json({ error: "Could not start the task." }, { status: 502 });
-  }
+  const ranOn = await startCheck(checkId, `${checkId}-retry-${attempt}`);
+  if (ranOn === "failed") return Response.json({ error: "Could not run the check." }, { status: 502 });
   return Response.json({ ok: true });
 }
