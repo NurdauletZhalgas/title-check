@@ -26,6 +26,9 @@
   },
   "overrides": {
     "ws": "^8.22.3",
-    "@grpc/grpc-js": "^1.14.0"
+    "@grpc/grpc-js": "^1.14.0",
+    "jwks-rsa": {
+      "jose": "^5.10.0"
+    }
   }
 }
